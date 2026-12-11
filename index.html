@@ -4,32 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090e1a">
-  <meta name="description" content="Network Topology Lab V2 — Interactive NOC-grade network topology simulator with ARP, ICMP, subnetting, and fault simulation.">
-  <title>Network Topology Lab V2 — NOC Simulator</title>
+  <meta name="description" content="Network Topology Lab V3 — Interactive Network Workspace & Custom Topology Builder inspired by Cisco Packet Tracer.">
+  <title>Network Topology Lab V3 — NOC &amp; Custom Workspace</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/ip-manager.js"></script>
+  <script defer src="js/device-palette.js"></script>
   <script defer src="js/topology.js"></script>
   <script defer src="js/network-engine.js"></script>
+  <script defer src="js/connection-manager.js"></script>
   <script defer src="js/device-manager.js"></script>
+  <script defer src="js/canvas-controller.js"></script>
   <script defer src="js/simulation.js"></script>
   <script defer src="js/storage.js"></script>
   <script defer src="js/app.js"></script>
 </head>
 <body>
-  <div class="noc-layout">
+  <div id="nocLayout" class="noc-layout">
     <!-- Sidebar Navigation -->
     <aside id="sidebar" class="sidebar" aria-label="Navigasi utama">
       <div class="sidebar-brand">
         <div class="brand-mark" aria-hidden="true">⌘</div>
         <div>
-          <strong>Network Lab <span class="badge-v2">V2</span></strong>
-          <small>NOC Topology Simulator</small>
+          <strong>Network Lab <span class="badge-v2">V3</span></strong>
+          <small>NOC &amp; Custom Workspace</small>
         </div>
         <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Tutup sidebar">✕</button>
       </div>
 
       <div class="sidebar-group">
-        <p class="sidebar-label">TOPOLOGIES (7)</p>
+        <p class="sidebar-label">CUSTOM WORKSPACE</p>
+        <nav class="topology-nav" aria-label="Custom Canvas">
+          <button data-top="Custom" class="nav-btn nav-btn-custom"><span class="nav-icon">❖</span> Custom Canvas <span class="badge-v2">NEW</span></button>
+        </nav>
+      </div>
+
+      <div class="sidebar-group">
+        <p class="sidebar-label">PRESET TOPOLOGIES (7)</p>
         <nav id="topologyChoices" class="topology-nav" aria-label="Pilih topologi">
           <button data-top="Star" class="nav-btn active"><span class="nav-icon">✳</span> Star Topology</button>
           <button data-top="Bus" class="nav-btn"><span class="nav-icon">━</span> Bus Topology</button>
@@ -44,8 +55,8 @@
       <div class="sidebar-group">
         <p class="sidebar-label">WORKSPACE PANELS</p>
         <nav class="section-nav" aria-label="Navigasi panel">
-          <a href="#section-diagram" class="section-link">◉ Network Diagram</a>
-          <a href="#section-devices" class="section-link">⊞ Device Management</a>
+          <a href="#workspaceContainer" class="section-link">◉ Interactive Canvas</a>
+          <a href="#section-devices" class="section-link">⊞ Device Properties</a>
           <a href="#section-ip" class="section-link">⌁ IP &amp; Subnet Config</a>
           <a href="#section-ping" class="section-link">▶ Ping &amp; ARP Engine</a>
           <a href="#section-logs" class="section-link">▤ Network Event Log</a>
@@ -54,11 +65,11 @@
       </div>
 
       <div class="sidebar-group sidebar-storage">
-        <p class="sidebar-label">CONFIGURATION</p>
+        <p class="sidebar-label">WORKSPACE PERSISTENCE</p>
         <div class="storage-actions">
-          <button id="saveConfigBtn" class="btn btn-sm btn-primary">Save Config</button>
-          <button id="loadConfigBtn" class="btn btn-sm">Load Config</button>
-          <button id="resetSimBtn" class="btn btn-sm btn-danger-outline">Reset Simulation</button>
+          <button id="saveConfigBtn" class="btn btn-sm btn-primary">Save Workspace</button>
+          <button id="loadConfigBtn" class="btn btn-sm">Load Workspace</button>
+          <button id="resetSimBtn" class="btn btn-sm btn-danger-outline">Reset Canvas</button>
           <button id="exportJsonBtn" class="btn btn-sm">Export JSON</button>
           <label for="importJsonInput" class="btn btn-sm file-btn">Import JSON</label>
           <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
@@ -72,8 +83,9 @@
       <header class="top-header">
         <div class="header-left">
           <button id="openSidebarBtn" class="icon-btn mobile-only" aria-label="Buka navigasi">☰</button>
+          <button id="collapseSidebarBtn" class="icon-btn desktop-only" title="Toggle Sidebar" aria-label="Toggle Sidebar">◧</button>
           <div>
-            <p class="eyebrow">ACTIVE TOPOLOGY</p>
+            <p class="eyebrow">ACTIVE WORKSPACE</p>
             <h1 id="activeTopologyTitle" class="header-title">Star Topology</h1>
           </div>
         </div>
@@ -109,126 +121,219 @@
           </article>
         </section>
 
-        <!-- Topology Visualization Panel -->
-        <section id="section-diagram" class="panel diagram-panel">
+        <!-- Interactive Canvas Workspace (Supports Fullscreen API) -->
+        <section id="workspaceContainer" class="panel diagram-panel workspace-container">
           <div class="panel-header">
             <div>
-              <p class="eyebrow">LIVE NOC VISUALIZATION</p>
-              <h2>Network Topology Diagram</h2>
+              <p class="eyebrow">INTERACTIVE WORKSPACE (LOGICAL SIMULATION)</p>
+              <h2>Network Canvas</h2>
               <p id="topDescription" class="muted small">Star topology</p>
             </div>
             <div class="toolbar">
-              <button id="faultBtn" class="btn btn-warning">⚡ Fault Mode: OFF</button>
-              <button id="toggleAddDeviceBtn" class="btn btn-accent">＋ Add Device</button>
-              <button id="restoreBtn" class="btn">↻ Restore All</button>
+              <button id="togglePaletteBtn" class="btn btn-sm">◫ Palette</button>
+              <button id="toggleAddDeviceBtn" class="btn btn-sm btn-accent">＋ Add Device</button>
+              <div class="cable-tool-group">
+                <select id="cableTypeSelect" class="field field-sm" aria-label="Jenis Kabel">
+                  <option value="auto">Auto Cable</option>
+                  <option value="straight">Straight-Through</option>
+                  <option value="crossover">Crossover</option>
+                  <option value="fiber">Fiber Optic</option>
+                  <option value="wireless">Wireless</option>
+                </select>
+                <button id="createConnBtn" class="btn btn-sm">⊶ Create Connection</button>
+              </div>
+              <button id="faultBtn" class="btn btn-sm btn-warning">⚡ Fault Mode: OFF</button>
+              <button id="restoreBtn" class="btn btn-sm">↻ Restore All</button>
+              <button id="fullscreenBtn" class="btn btn-sm" title="Fullscreen Mode">⛶ Fullscreen</button>
             </div>
           </div>
 
-          <div class="legend">
+          <!-- Canvas Navigation & Grid Bar -->
+          <div class="canvas-controls-bar">
+            <div class="canvas-nav-group">
+              <button id="zoomOutBtn" class="btn btn-xs" title="Zoom Out">－</button>
+              <span id="zoomPercentLabel" class="zoom-badge mono">100%</span>
+              <button id="zoomInBtn" class="btn btn-xs" title="Zoom In">＋</button>
+              <button id="resetZoomBtn" class="btn btn-xs">100%</button>
+              <button id="fitAllBtn" class="btn btn-xs">⌖ Fit All</button>
+              <button id="resetPosBtn" class="btn btn-xs">↺ Reset Pos</button>
+            </div>
+            <div class="canvas-nav-group">
+              <label class="toggle-chip"><input id="gridToggle" type="checkbox" checked> Grid</label>
+              <label class="toggle-chip"><input id="snapToggle" type="checkbox"> Snap</label>
+              <label class="toggle-chip"><input id="curvedToggle" type="checkbox"> Curved Cables</label>
+            </div>
+          </div>
+
+          <!-- Workspace Body: Device Palette + SVG Canvas -->
+          <div class="workspace-body">
+            <aside id="devicePalettePanel" class="device-palette hidden" aria-label="Device Palette">
+              <div class="palette-head">
+                <strong>Device Palette</strong>
+                <span class="muted small">Klik / Drag ke Canvas</span>
+              </div>
+              <div id="paletteCategories" class="palette-categories"></div>
+            </aside>
+
+            <div class="canvas-stage-wrap">
+              <div id="diagramWrap" class="diagram-wrap grid-on">
+                <svg id="networkSvg" viewBox="0 0 860 500" role="img" aria-label="Interactive network topology canvas"></svg>
+              </div>
+
+              <!-- Connection Mode Status Banner -->
+              <div id="connectBanner" class="connect-banner hidden">
+                <span id="connectBannerText">Mode Koneksi aktif: Pilih perangkat sumber.</span>
+                <button id="cancelConnectBtn" class="btn btn-xs btn-danger-outline">Batal</button>
+              </div>
+
+              <!-- Selected Cable Details Bar -->
+              <div id="connectionInfoBox" class="connection-info-bar hidden">
+                <div id="connectionInfoText" class="conn-info-text"></div>
+                <div class="conn-info-actions">
+                  <button id="addBendPointBtn" class="btn btn-xs">+ Bend Point</button>
+                  <button id="toggleCutLinkBtn" class="btn btn-xs btn-warning">Cut / Restore</button>
+                  <button id="deleteLinkBtn" class="btn btn-xs btn-danger-outline">✕ Delete Cable</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="legend mt-8">
             <span><i class="dot dot-online"></i>Online</span>
             <span><i class="dot dot-unreachable"></i>Unreachable</span>
-            <span><i class="dot dot-offline"></i>Offline (Power Off)</span>
-            <span><i class="line-sample line-active"></i>Active Link</span>
-            <span><i class="line-sample line-cut"></i>Disconnected Link</span>
-            <span><i class="dot dot-arp"></i>ARP Packet</span>
+            <span><i class="dot dot-offline"></i>Offline</span>
+            <span><i class="line-sample line-straight"></i>Straight</span>
+            <span><i class="line-sample line-cross"></i>Crossover</span>
+            <span><i class="line-sample line-fiber"></i>Fiber</span>
+            <span><i class="line-sample line-wireless"></i>Wireless</span>
+            <span><i class="line-sample line-cut"></i>Cut</span>
+            <span><i class="dot dot-arp"></i>ARP</span>
             <span><i class="dot dot-icmp-req"></i>ICMP Req</span>
             <span><i class="dot dot-icmp-rep"></i>ICMP Reply</span>
           </div>
 
-          <div class="diagram-wrap">
-            <svg id="networkSvg" viewBox="0 0 860 500" role="img" aria-label="Interactive network topology diagram"></svg>
+          <p class="diagram-hint" id="diagramHint">Drag perangkat untuk memindahkan posisi, drag area kosong untuk pan, scroll untuk zoom. Klik kabel untuk melihat detail atau menambah bend point.</p>
+
+          <!-- Port Picker Modal (inside workspaceContainer so it works in Fullscreen) -->
+          <div id="portPickerModal" class="port-modal hidden" role="dialog" aria-modal="true" aria-labelledby="portModalTitle">
+            <div class="port-modal-card">
+              <div class="subpanel-header">
+                <h3 id="portModalTitle">Pilih Interface / Port</h3>
+                <button id="closePortModalBtn" class="btn btn-xs">✕</button>
+              </div>
+              <p id="portModalDesc" class="muted small"></p>
+              <div id="portModalList" class="port-list"></div>
+            </div>
           </div>
-          <p class="diagram-hint" id="diagramHint">Klik perangkat untuk melihat detail &amp; konfigurasi. Aktifkan Fault Mode untuk memutus kabel atau mematikan perangkat.</p>
         </section>
 
-        <!-- Device Management & IP Configuration -->
+        <!-- Device Property Panel & IP Configuration -->
         <div class="grid-two-col">
-          <!-- Device Management Panel -->
+          <!-- Device Management & Property Panel -->
           <section id="section-devices" class="panel">
             <div class="panel-header">
               <div>
-                <p class="eyebrow">EQUIPMENT INVENTORY</p>
+                <p class="eyebrow">DEVICE PROPERTIES &amp; INVENTORY</p>
                 <h2>Device Management</h2>
               </div>
-              <span id="deviceCountBadge" class="badge-count">0 devices</span>
+              <div class="toolbar">
+                <span id="deviceCountBadge" class="badge-count">0 devices</span>
+                <button id="collapsePropsBtn" class="btn btn-xs" title="Collapse/Expand">▾</button>
+              </div>
             </div>
 
-            <!-- Add Device Collapsible Form -->
-            <div id="addDeviceBox" class="subpanel hidden">
+            <div id="propsPanelBody">
+              <!-- Add Device Collapsible Form -->
+              <div id="addDeviceBox" class="subpanel hidden">
+                <div class="subpanel-header">
+                  <h3>Tambah Perangkat Baru</h3>
+                  <button id="cancelAddDeviceBtn" class="btn btn-xs">Tutup</button>
+                </div>
+                <div class="form-grid-2">
+                  <div>
+                    <label for="newDevType">Tipe Perangkat</label>
+                    <select id="newDevType" class="field">
+                      <option value="router">Router</option>
+                      <option value="switch">Switch</option>
+                      <option value="hub">Hub</option>
+                      <option value="pc" selected>PC / Client</option>
+                      <option value="laptop">Laptop</option>
+                      <option value="server">Server</option>
+                      <option value="accesspoint">Access Point</option>
+                      <option value="firewall">Firewall</option>
+                      <option value="printer">Printer</option>
+                      <option value="client">Generic Client</option>
+                      <option value="cloud">Cloud</option>
+                      <option value="internet">Internet</option>
+                      <option value="generic">Generic Network Device</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="newDevName">Nama Perangkat</label>
+                    <input id="newDevName" class="field" type="text" placeholder="Auto (Router1, PC1...)" maxlength="24">
+                  </div>
+                  <div>
+                    <label for="newDevParent">Hubungkan Ke (opsional)</label>
+                    <select id="newDevParent" class="field"></select>
+                  </div>
+                  <div>
+                    <label for="newDevIp">IPv4 (opsional/auto)</label>
+                    <input id="newDevIp" class="field" type="text" placeholder="Auto assign" inputmode="decimal">
+                  </div>
+                </div>
+                <button id="confirmAddDeviceBtn" class="btn btn-primary full-width mt-8">＋ Tambahkan ke Workspace</button>
+                <p id="addDeviceFeedback" class="field-feedback" aria-live="polite"></p>
+              </div>
+
+              <!-- Inventory List -->
+              <div id="inventory" class="inventory-list" role="listbox" aria-label="Daftar perangkat"></div>
+
+              <div class="panel-divider"></div>
+
+              <!-- Selected Device Details -->
               <div class="subpanel-header">
-                <h3>Tambah Perangkat Baru</h3>
-                <button id="cancelAddDeviceBtn" class="btn btn-xs">Tutup</button>
-              </div>
-              <div class="form-grid-2">
                 <div>
-                  <label for="newDevType">Tipe Perangkat</label>
-                  <select id="newDevType" class="field">
-                    <option value="pc">PC / Client</option>
-                    <option value="server">Server</option>
-                    <option value="switch">Switch</option>
-                    <option value="hub">Hub</option>
-                    <option value="router">Router</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="newDevName">Nama Perangkat</label>
-                  <input id="newDevName" class="field" type="text" placeholder="PC-7 / Server-1" maxlength="24">
-                </div>
-                <div>
-                  <label for="newDevParent">Hubungkan Ke</label>
-                  <select id="newDevParent" class="field"></select>
-                </div>
-                <div>
-                  <label for="newDevIp">IPv4 (opsional/auto)</label>
-                  <input id="newDevIp" class="field" type="text" placeholder="Auto assign" inputmode="decimal">
+                  <p class="eyebrow">SELECTED DEVICE PROPERTIES</p>
+                  <h3>General, Network &amp; Interfaces</h3>
                 </div>
               </div>
-              <button id="confirmAddDeviceBtn" class="btn btn-primary full-width mt-8">＋ Tambahkan ke Topologi</button>
-              <p id="addDeviceFeedback" class="field-feedback" aria-live="polite"></p>
-            </div>
+              <div id="deviceInfo" class="device-info empty-state">Pilih perangkat pada canvas atau Device Inventory.</div>
 
-            <!-- Inventory List -->
-            <div id="inventory" class="inventory-list" role="listbox" aria-label="Daftar perangkat"></div>
-
-            <div class="panel-divider"></div>
-
-            <!-- Selected Device Details -->
-            <div class="subpanel-header">
-              <div>
-                <p class="eyebrow">SELECTED DEVICE</p>
-                <h3>Device Details &amp; Controls</h3>
-              </div>
-            </div>
-            <div id="deviceInfo" class="device-info empty-state">Pilih perangkat pada diagram atau Device Inventory.</div>
-
-            <div id="deviceControlsBox" class="device-controls hidden">
-              <div class="form-grid-2">
-                <div>
-                  <label for="editDevName">Rename Device</label>
-                  <div class="inline-input-btn">
-                    <input id="editDevName" class="field" type="text" maxlength="24">
-                    <button id="renameDevBtn" class="btn btn-sm">Rename</button>
+              <div id="deviceControlsBox" class="device-controls hidden">
+                <div class="form-grid-2">
+                  <div>
+                    <label for="editDevName">Rename Device</label>
+                    <div class="inline-input-btn">
+                      <input id="editDevName" class="field" type="text" maxlength="24">
+                      <button id="renameDevBtn" class="btn btn-sm">Rename</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label for="editDevMac">MAC Address</label>
+                    <div class="inline-input-btn">
+                      <input id="editDevMac" class="field mono" type="text" placeholder="02:1A:...">
+                      <button id="saveMacBtn" class="btn btn-sm">Set MAC</button>
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <label for="editDevMac">MAC Address</label>
-                  <div class="inline-input-btn">
-                    <input id="editDevMac" class="field mono" type="text" placeholder="02:1A:...">
-                    <button id="saveMacBtn" class="btn btn-sm">Set MAC</button>
-                  </div>
+                <div class="button-row mt-10">
+                  <button id="togglePowerBtn" class="btn btn-sm btn-warning">⏻ Power Off</button>
+                  <button id="clearArpBtn" class="btn btn-sm">Clear ARP Cache</button>
+                  <button id="deleteDevBtn" class="btn btn-sm btn-danger-outline">✕ Delete Device</button>
                 </div>
-              </div>
-              <div class="button-row mt-10">
-                <button id="togglePowerBtn" class="btn btn-sm btn-warning">⏻ Power Off</button>
-                <button id="clearArpBtn" class="btn btn-sm">Clear ARP Cache</button>
-                <button id="deleteDevBtn" class="btn btn-sm btn-danger-outline">✕ Delete Device</button>
-              </div>
-              <p id="deviceActionFeedback" class="field-feedback" aria-live="polite"></p>
+                <p id="deviceActionFeedback" class="field-feedback" aria-live="polite"></p>
 
-              <!-- ARP Cache Table -->
-              <div class="arp-cache-box">
-                <h4>ARP Cache Table</h4>
-                <div id="arpCacheList" class="arp-table-wrap"></div>
+                <!-- Interfaces / Ports Table -->
+                <div class="arp-cache-box">
+                  <h4>Interfaces / Ports</h4>
+                  <div id="devicePortsList" class="arp-table-wrap"></div>
+                </div>
+
+                <!-- ARP Cache Table -->
+                <div class="arp-cache-box">
+                  <h4>ARP Cache Table</h4>
+                  <div id="arpCacheList" class="arp-table-wrap"></div>
+                </div>
               </div>
             </div>
           </section>
@@ -318,13 +423,12 @@
 
         <!-- Ping Simulation & Network Event Log -->
         <div class="grid-two-col">
-          <!-- Ping Simulation Panel -->
           <section id="section-ping" class="panel">
             <div class="panel-header">
               <div>
                 <p class="eyebrow">NETWORK SIMULATION ENGINE</p>
                 <h2>Ping, ARP &amp; ICMP Simulation</h2>
-                <p class="muted small">Simulasi komunikasi berbasis ARP cache, validasi subnet, routing gateway, dan animasi paket.</p>
+                <p class="muted small">Simulasi logis berbasis graph koneksi aktual, ARP cache, validasi subnet, dan routing gateway.</p>
               </div>
             </div>
 
@@ -349,7 +453,6 @@
             <div id="pingResult" class="ping-result" aria-live="polite">Belum ada pengujian ping.</div>
           </section>
 
-          <!-- Network Event Log -->
           <section id="section-logs" class="panel">
             <div class="panel-header">
               <div>
@@ -401,9 +504,9 @@
       </main>
 
       <footer class="app-footer">
-        <strong>Network Topology Lab V2</strong>
-        <span>NOC Educational Simulator • Pure HTML5, CSS3, ES6+ &amp; SVG</span>
-        <span>ARP, ICMP, Subnetting &amp; Routing are simulated locally.</span>
+        <strong>Network Topology Lab V3</strong>
+        <span>Logical Network Simulation &amp; Custom Topology Builder • Pure HTML5, CSS3, ES6+ &amp; SVG</span>
+        <span>Simulasi logis edukatif — tidak mengirim paket jaringan sungguhan.</span>
       </footer>
     </div>
   </div>

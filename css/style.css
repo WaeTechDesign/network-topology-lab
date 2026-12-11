@@ -797,3 +797,289 @@ select.field { color-scheme: dark; }
   .form-grid-2, .ping-fields, .netinfo-grid, .ping-stats-grid { grid-template-columns: 1fr; }
   .ping-arrow { display: none; }
 }
+
+
+/* =========================================================
+   V3 Interactive Workspace, Device Palette, Cable & Fullscreen
+   ========================================================= */
+.desktop-only { display: grid; }
+.noc-layout.sidebar-collapsed .sidebar { display: none; }
+
+.nav-btn-custom {
+  background: rgba(56, 189, 248, 0.08);
+  border-color: rgba(56, 189, 248, 0.25);
+  color: #bae6fd;
+}
+
+.cable-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.canvas-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.canvas-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.zoom-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  min-width: 44px;
+  text-align: center;
+}
+
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: #0a101d;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.workspace-body {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.device-palette {
+  width: 215px;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  max-height: 540px;
+  overflow-y: auto;
+}
+
+.palette-head {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.palette-cat-title {
+  margin: 10px 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.palette-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 5px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0b1220;
+  color: var(--text);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  text-align: center;
+  cursor: grab;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.palette-item:hover {
+  border-color: var(--accent);
+  background: #132038;
+}
+
+.palette-item svg {
+  width: 30px;
+  height: 24px;
+  color: var(--accent);
+}
+
+.canvas-stage-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.diagram-wrap {
+  background: #080e1a;
+}
+
+.diagram-wrap.grid-on {
+  background:
+    linear-gradient(rgba(56, 189, 248, 0.045) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgba(56, 189, 248, 0.045) 1px, transparent 1px) 0 0 / 24px 24px,
+    #080e1a;
+}
+
+.diagram-wrap svg {
+  cursor: grab;
+  user-select: none;
+}
+
+.diagram-wrap svg.panning { cursor: grabbing; }
+.diagram-wrap svg.connect-mode { cursor: crosshair; }
+
+/* Cable visual styles */
+.link.cable-straight { stroke: #64748b; }
+.link.cable-crossover { stroke: #38bdf8; stroke-dasharray: 8 4; }
+.link.cable-fiber { stroke: #f59e0b; stroke-width: 3.5; }
+.link.cable-wireless { stroke: #a78bfa; stroke-dasharray: 3 5; }
+.link.cable-selected { stroke: #fde047 !important; stroke-width: 4.5 !important; }
+.link.cut { stroke: var(--red) !important; stroke-dasharray: 7 6 !important; opacity: 0.78; }
+
+.line-straight { background: #64748b; }
+.line-cross { background: repeating-linear-gradient(90deg, #38bdf8 0 6px, transparent 6px 9px); }
+.line-fiber { background: #f59e0b; }
+.line-wireless { background: repeating-linear-gradient(90deg, #a78bfa 0 3px, transparent 3px 6px); }
+
+.waypoint-handle {
+  fill: #fde047;
+  stroke: #070b14;
+  stroke-width: 2;
+  cursor: move;
+}
+
+.connect-banner, .connection-info-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.connect-banner {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+
+.connection-info-bar {
+  background: var(--surface-2);
+  border: 1px solid var(--border-hi);
+}
+
+.conn-info-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Port Picker Modal */
+.port-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(5, 8, 16, 0.72);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.port-modal-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+}
+
+.port-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+
+.port-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.port-item:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
+
+.port-item:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Fullscreen Workspace Mode */
+#workspaceContainer:fullscreen {
+  background: var(--bg);
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+#workspaceContainer:fullscreen .workspace-body {
+  flex: 1;
+  min-height: 0;
+}
+
+#workspaceContainer:fullscreen .diagram-wrap {
+  flex: 1;
+}
+
+#workspaceContainer:fullscreen .diagram-wrap svg {
+  max-height: calc(100vh - 220px);
+  height: 100%;
+}
+
+@media (max-width: 860px) {
+  .desktop-only { display: none; }
+  .workspace-body { flex-direction: column; }
+  .device-palette { width: 100%; max-height: 220px; }
+  .palette-grid { grid-template-columns: repeat(3, 1fr); }
+}

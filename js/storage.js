@@ -3,34 +3,51 @@
 window.NTL = window.NTL || {};
 
 /**
- * LocalStorage Persistence & JSON Export/Import with Schema Validation
+ * LocalStorage Persistence & Versioned JSON Export/Import (V3 + V2 backward compatible)
  */
 NTL.Storage = (() => {
-  const STORAGE_KEY = 'ntl_v2_config';
-  const VALID_TOPOLOGIES = new Set(['Star', 'Bus', 'Ring', 'Mesh', 'Tree', 'Hybrid', 'P2P']);
-  const VALID_TYPES = new Set(['router', 'switch', 'hub', 'pc', 'server']);
+  const V2_KEY = 'ntl_v2_config';
+  const V3_PRESET_KEY = 'ntl_v3_preset_state';
+  const V3_CUSTOM_KEY = 'ntl_v3_custom_workspace';
+  const VALID_TOPOLOGIES = new Set(['Star', 'Bus', 'Ring', 'Mesh', 'Tree', 'Hybrid', 'P2P', 'Custom']);
 
   function serializeState(state) {
     return {
-      version: 2,
+      version: 3,
       savedAt: new Date().toISOString(),
       topology: state.topology,
       faultMode: Boolean(state.faultMode),
       selectedId: state.selectedId,
+      canvas: {
+        zoom: state.canvas?.zoom ?? 1,
+        panX: state.canvas?.panX ?? 0,
+        panY: state.canvas?.panY ?? 0,
+        showGrid: state.canvas?.showGrid ?? true,
+        snapToGrid: state.canvas?.snapToGrid ?? false,
+        curvedCables: state.canvas?.curvedCables ?? false
+      },
       devices: state.devices.map(d => ({
         id: d.id,
         name: d.name,
         type: d.type,
-        ip: d.ip,
-        subnetMask: d.subnetMask,
+        ip: d.ip || '',
+        subnetMask: d.subnetMask || '255.255.255.0',
         mac: d.mac,
         gateway: d.gateway || '',
         powerOn: Boolean(d.powerOn),
-        arpCache: d.arpCache || {}
+        arpCache: d.arpCache || {},
+        x: typeof d.x === 'number' ? d.x : 0,
+        y: typeof d.y === 'number' ? d.y : 0,
+        customPos: Boolean(d.customPos)
       })),
       links: state.links.map(l => ({
+        id: l.id || '',
         a: l.a,
         b: l.b,
+        portA: l.portA || '',
+        portB: l.portB || '',
+        type: l.type || 'straight',
+        waypoints: Array.isArray(l.waypoints) ? l.waypoints.map(p => ({ x: p.x, y: p.y })) : [],
         cut: Boolean(l.cut)
       }))
     };
@@ -43,8 +60,11 @@ NTL.Storage = (() => {
     if (!VALID_TOPOLOGIES.has(data.topology)) {
       return { ok: false, message: `Topologi "${data.topology}" tidak dikenal.` };
     }
-    if (!Array.isArray(data.devices) || data.devices.length === 0) {
-      return { ok: false, message: 'Daftar perangkat (devices) kosong atau tidak valid.' };
+    if (!Array.isArray(data.devices)) {
+      return { ok: false, message: 'Daftar perangkat (devices) tidak valid.' };
+    }
+    if (data.topology !== 'Custom' && data.devices.length === 0) {
+      return { ok: false, message: 'Daftar perangkat kosong untuk topologi preset.' };
     }
 
     const idSet = new Set();
@@ -60,7 +80,7 @@ NTL.Storage = (() => {
       if (typeof d.name !== 'string' || !d.name.trim()) {
         return { ok: false, message: `Perangkat ID ${d.id} tidak memiliki nama valid.` };
       }
-      if (!VALID_TYPES.has(d.type)) {
+      if (!NTL.Palette.CATALOG[d.type]) {
         return { ok: false, message: `Tipe perangkat "${d.type}" pada ${d.name} tidak valid.` };
       }
       if (d.ip && !NTL.IP.isValidIPv4(d.ip)) {
@@ -83,20 +103,34 @@ NTL.Storage = (() => {
     return { ok: true, data };
   }
 
+  function keyForTopology(topology) {
+    return topology === 'Custom' ? V3_CUSTOM_KEY : V3_PRESET_KEY;
+  }
+
   function saveToLocal(state) {
     try {
       const payload = serializeState(state);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      return { ok: true, message: 'Konfigurasi tersimpan ke LocalStorage.' };
+      localStorage.setItem(keyForTopology(state.topology), JSON.stringify(payload));
+      return {
+        ok: true,
+        message: state.topology === 'Custom'
+          ? 'Custom workspace tersimpan ke LocalStorage.'
+          : 'Konfigurasi topologi tersimpan ke LocalStorage.'
+      };
     } catch (err) {
       return { ok: false, message: `Gagal menyimpan ke LocalStorage: ${err.message}` };
     }
   }
 
-  function loadFromLocal() {
+  function loadFromLocal(topology = 'Star') {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ok: false, message: 'Belum ada konfigurasi tersimpan di LocalStorage.' };
+      const key = keyForTopology(topology);
+      let raw = localStorage.getItem(key);
+      // Non-destructive migration read from V2 if V3 preset key is empty
+      if (!raw && topology !== 'Custom') {
+        raw = localStorage.getItem(V2_KEY);
+      }
+      if (!raw) return { ok: false, message: 'Belum ada konfigurasi tersimpan.' };
       const parsed = JSON.parse(raw);
       const check = validatePayload(parsed);
       if (!check.ok) return check;
@@ -106,9 +140,9 @@ NTL.Storage = (() => {
     }
   }
 
-  function clearLocal() {
+  function clearLocal(topology = 'Star') {
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(keyForTopology(topology));
     } catch (_) {
       // ignore
     }
@@ -121,12 +155,12 @@ NTL.Storage = (() => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `network-topology-lab-v2-${state.topology.toLowerCase()}.json`;
+    a.download = `network-topology-lab-v3-${state.topology.toLowerCase()}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    return { ok: true, message: 'File JSON berhasil diekspor.' };
+    return { ok: true, message: 'Workspace JSON (V3) berhasil diekspor.' };
   }
 
   function parseImportedJson(text) {
