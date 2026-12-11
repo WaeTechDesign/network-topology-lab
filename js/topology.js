@@ -97,10 +97,23 @@ NTL.Topology = (() => {
       example: 'Leased line antar-kantor cabang, link microwave P2P, dan koneksi serial antar-router.',
       advice: 'Gunakan enkripsi (IPsec/WireGuard) dan link cadangan apabila membawa trafik produksi penting.',
       fault: 'Jika satu-satunya link putus, komunikasi antara kedua perangkat langsung terhenti total.'
+    },
+    Custom: {
+      title: 'Custom Canvas Workspace',
+      networkType: 'Custom User-Defined Topology',
+      desc: 'Custom Canvas — rancang topologi bebas dari ruang kerja kosong seperti Cisco Packet Tracer.',
+      explain: 'Mode Custom Canvas memungkinkan pengguna menambahkan berbagai jenis perangkat jaringan dan end-device, memposisikannya secara bebas, serta menghubungkannya menggunakan beragam jenis kabel dan port.',
+      structure: 'Ditentukan sepenuhnya oleh pengguna melalui Device Palette dan Cable Builder.',
+      flow: 'Simulasi Ping, ARP, dan ICMP mengikuti graph koneksi aktual (BFS) beserta validasi subnet dan gateway router.',
+      pros: 'Fleksibilitas penuh untuk merancang skenario jaringan kompleks, multi-subnet, dan eksperimen topologi custom.',
+      cons: 'Membutuhkan perencanaan pengalamatan IP, gateway, dan koneksi port yang tepat oleh pengguna.',
+      example: 'Perancangan topologi lab kampus, simulasi multi-router WAN, dan uji skenario VLAN/DMZ.',
+      advice: 'Gunakan Device Palette untuk menambah perangkat, Create Connection untuk memasang kabel antar-port, lalu uji dengan Ping Simulation.',
+      fault: 'Setiap kabel dapat diputus atau diberi bend point; matikan perangkat atau putus kabel untuk mengamati dampak pada graph aktual.'
     }
   };
 
-  function makeDevice(id, name, type, ip, mask = '255.255.255.0', gateway = '192.168.1.1') {
+  function makeDevice(id, name, type, ip, mask = '255.255.255.0', gateway = '192.168.1.1', x = 0, y = 0, customPos = false) {
     return {
       id,
       name,
@@ -112,12 +125,16 @@ NTL.Topology = (() => {
       powerOn: true,
       status: 'ONLINE',
       arpCache: {},
-      x: 0,
-      y: 0
+      x,
+      y,
+      customPos
     };
   }
 
   function createPreset(type) {
+    if (type === 'Custom') {
+      return { type: 'Custom', devices: [], links: [] };
+    }
     let devices = [];
     let links = [];
 
@@ -244,8 +261,15 @@ NTL.Topology = (() => {
     return { type, devices, links };
   }
 
-  function computePositions(type, devices) {
-    if (!devices || devices.length === 0) return;
+  function computePositions(type, devices, forceReset = false) {
+    if (!devices || devices.length === 0 || type === 'Custom') return;
+
+    const setPos = (d, x, y) => {
+      if (!forceReset && d.customPos) return;
+      d.x = x;
+      d.y = y;
+      if (forceReset) d.customPos = false;
+    };
 
     if (type === 'Star') {
       const preset = [
@@ -254,30 +278,25 @@ NTL.Topology = (() => {
       ];
       devices.forEach((d, i) => {
         if (preset[i]) {
-          d.x = preset[i][0];
-          d.y = preset[i][1];
+          setPos(d, preset[i][0], preset[i][1]);
         } else {
           const extraIdx = i - preset.length;
-          d.x = 130 + (extraIdx % 6) * 120;
-          d.y = 455 + Math.floor(extraIdx / 6) * 95;
+          setPos(d, 130 + (extraIdx % 6) * 120, 455 + Math.floor(extraIdx / 6) * 95);
         }
       });
     } else if (type === 'Bus') {
-      devices[0].x = 430;
-      devices[0].y = 75;
+      setPos(devices[0], 430, 75);
       const rest = devices.slice(1);
       const step = rest.length > 1 ? 640 / (rest.length - 1) : 0;
       rest.forEach((d, i) => {
-        d.x = rest.length === 1 ? 430 : Math.round(110 + i * step);
-        d.y = 355;
+        setPos(d, rest.length === 1 ? 430 : Math.round(110 + i * step), 355);
       });
     } else if (type === 'Ring' || type === 'Mesh') {
       const rx = 270;
       const ry = 165;
       devices.forEach((d, i) => {
         const angle = (-90 + (i * 360) / devices.length) * (Math.PI / 180);
-        d.x = Math.round(430 + rx * Math.cos(angle));
-        d.y = Math.round(250 + ry * Math.sin(angle));
+        setPos(d, Math.round(430 + rx * Math.cos(angle)), Math.round(250 + ry * Math.sin(angle)));
       });
     } else if (type === 'Tree') {
       const preset = [
@@ -292,12 +311,10 @@ NTL.Topology = (() => {
       ];
       devices.forEach((d, i) => {
         if (preset[i]) {
-          d.x = preset[i][0];
-          d.y = preset[i][1];
+          setPos(d, preset[i][0], preset[i][1]);
         } else {
           const extra = i - preset.length;
-          d.x = 110 + (extra % 6) * 125;
-          d.y = 465 + Math.floor(extra / 6) * 90;
+          setPos(d, 110 + (extra % 6) * 125, 465 + Math.floor(extra / 6) * 90);
         }
       });
     } else if (type === 'Hybrid') {
@@ -316,21 +333,18 @@ NTL.Topology = (() => {
       ];
       devices.forEach((d, i) => {
         if (preset[i]) {
-          d.x = preset[i][0];
-          d.y = preset[i][1];
+          setPos(d, preset[i][0], preset[i][1]);
         } else {
           const extra = i - preset.length;
-          d.x = 110 + (extra % 6) * 125;
-          d.y = 470 + Math.floor(extra / 6) * 90;
+          setPos(d, 110 + (extra % 6) * 125, 470 + Math.floor(extra / 6) * 90);
         }
       });
     } else {
       // P2P
-      if (devices[0]) { devices[0].x = 240; devices[0].y = 250; }
-      if (devices[1]) { devices[1].x = 620; devices[1].y = 250; }
+      if (devices[0]) setPos(devices[0], 240, 250);
+      if (devices[1]) setPos(devices[1], 620, 250);
       devices.slice(2).forEach((d, i) => {
-        d.x = 180 + (i % 5) * 125;
-        d.y = 410 + Math.floor(i / 5) * 90;
+        setPos(d, 180 + (i % 5) * 125, 410 + Math.floor(i / 5) * 90);
       });
     }
   }

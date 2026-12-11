@@ -34,7 +34,7 @@ NTL.Simulation = (() => {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 
-  function getSegmentWaypoints(topology, a, b) {
+  function getSegmentWaypoints(topology, a, b, link) {
     if (topology === 'Bus') {
       const busY = 210;
       return [
@@ -44,13 +44,17 @@ NTL.Simulation = (() => {
         { x: b.x, y: b.y }
       ];
     }
+    if (link && Array.isArray(link.waypoints) && link.waypoints.length > 0) {
+      const wps = link.a === a.id ? link.waypoints : [...link.waypoints].reverse();
+      return [{ x: a.x, y: a.y }, ...wps, { x: b.x, y: b.y }];
+    }
     return [
       { x: a.x, y: a.y },
       { x: b.x, y: b.y }
     ];
   }
 
-  function animateHop(svg, topology, fromDev, toDev, color, label, durationMs) {
+  function animateHop(svg, topology, fromDev, toDev, link, color, label, durationMs) {
     return new Promise(resolve => {
       if (!svg || aborted) {
         resolve(false);
@@ -64,7 +68,7 @@ NTL.Simulation = (() => {
         svg.appendChild(layer);
       }
 
-      const pts = getSegmentWaypoints(topology, fromDev, toDev);
+      const pts = getSegmentWaypoints(topology, fromDev, toDev, link);
       const segs = [];
       let totalLen = 0;
       for (let i = 0; i < pts.length - 1; i++) {
@@ -142,16 +146,16 @@ NTL.Simulation = (() => {
       if (!u || !v) return { ok: false };
 
       // Check live link & device status before hop
-      const linkAlive = state.links.some(
+      const activeLink = state.links.find(
         l => !l.cut && ((l.a === u.id && l.b === v.id) || (l.a === v.id && l.b === u.id))
       );
-      if (!u.powerOn || !v.powerOn || !linkAlive) {
+      if (!u.powerOn || !v.powerOn || !activeLink) {
         return { ok: false, failedAt: `${u.name} → ${v.name}` };
       }
 
       callbacks.onHighlightNodes(pathIds, u.id);
       const svg = callbacks.getSvgElement();
-      const ok = await animateHop(svg, state.topology, u, v, color, label, 260);
+      const ok = await animateHop(svg, state.topology, u, v, activeLink, color, label, 260);
       if (!ok) return { ok: false, aborted: true };
     }
 

@@ -6,25 +6,18 @@ window.NTL = window.NTL || {};
  * Centralized Device & Link CRUD Operations
  */
 NTL.DeviceManager = (() => {
-  const TYPE_LABELS = {
-    pc: 'PC',
-    server: 'Server',
-    switch: 'Switch',
-    hub: 'Hub',
-    router: 'Router'
-  };
-
   function nextDeviceId(devices) {
     return devices.length ? Math.max(...devices.map(d => d.id)) + 1 : 0;
   }
 
   function nextDefaultName(devices, type) {
-    const prefix = TYPE_LABELS[type] || 'Device';
+    const spec = NTL.Palette.getSpec(type);
+    const prefix = spec.prefix || 'Device';
     let num = devices.filter(d => d.type === type).length + 1;
-    while (devices.some(d => d.name.toLowerCase() === `${prefix}-${num}`.toLowerCase())) {
+    while (devices.some(d => d.name.toLowerCase() === `${prefix}${num}`.toLowerCase())) {
       num++;
     }
-    return `${prefix}-${num}`;
+    return `${prefix}${num}`;
   }
 
   function nextFreeIp(devices) {
@@ -47,8 +40,8 @@ NTL.DeviceManager = (() => {
     return { ip: '', mask };
   }
 
-  function addDevice(state, { type, name, ip, parentId }) {
-    const devType = TYPE_LABELS[type] ? type : 'pc';
+  function addDevice(state, { type, name, ip, parentId, x, y, connectToParent = true }) {
+    const devType = NTL.Palette.CATALOG[type] ? type : 'pc';
     const cleanName = (name || '').trim() || nextDefaultName(state.devices, devType);
 
     if (state.devices.some(d => d.name.toLowerCase() === cleanName.toLowerCase())) {
@@ -69,42 +62,66 @@ NTL.DeviceManager = (() => {
       }
     }
 
-    const newDev = NTL.Topology.makeDevice(id, cleanName, devType, assignedIp, mask, gw);
+    const hasExplicitPos = typeof x === 'number' && typeof y === 'number';
+    const newDev = NTL.Topology.makeDevice(
+      id,
+      cleanName,
+      devType,
+      assignedIp,
+      mask,
+      gw,
+      hasExplicitPos ? Math.round(x) : 0,
+      hasExplicitPos ? Math.round(y) : 0,
+      hasExplicitPos || state.topology === 'Custom'
+    );
     state.devices.push(newDev);
 
-    // Connect links according to topology or selected parent
-    if (state.topology === 'Ring' && state.devices.length >= 3) {
-      const prev = state.devices[state.devices.length - 2];
-      const first = state.devices[0];
-      const idx = state.links.findIndex(
-        l => (l.a === prev.id && l.b === first.id) || (l.a === first.id && l.b === prev.id)
-      );
-      if (idx >= 0) state.links.splice(idx, 1);
-      state.links.push({ a: prev.id, b: newDev.id, cut: false });
-      state.links.push({ a: newDev.id, b: first.id, cut: false });
-    } else if (state.topology === 'Mesh') {
-      state.devices.slice(0, -1).forEach(other => {
-        state.links.push({ a: other.id, b: newDev.id, cut: false });
-      });
-    } else if (state.devices.length > 1) {
-      const targetParent = state.devices.find(d => d.id === Number(parentId) && d.id !== newDev.id) ||
-        state.devices.find(d => d.type === 'switch' || d.type === 'hub') ||
-        state.devices[0];
+    // Connect links according to topology or selected parent (skip auto-wiring in Custom mode unless parentId explicitly passed)
+    if (state.topology !== 'Custom' && connectToParent) {
+      if (state.topology === 'Ring' && state.devices.length >= 3) {
+        const prev = state.devices[state.devices.length - 2];
+        const first = state.devices[0];
+        const idx = state.links.findIndex(
+          l => (l.a === prev.id && l.b === first.id) || (l.a === first.id && l.b === prev.id)
+        );
+        if (idx >= 0) state.links.splice(idx, 1);
+        state.links.push({ a: prev.id, b: newDev.id, cut: false, type: 'straight', waypoints: [] });
+        state.links.push({ a: newDev.id, b: first.id, cut: false, type: 'straight', waypoints: [] });
+      } else if (state.topology === 'Mesh') {
+        state.devices.slice(0, -1).forEach(other => {
+          state.links.push({ a: other.id, b: newDev.id, cut: false, type: 'straight', waypoints: [] });
+        });
+      } else if (state.devices.length > 1) {
+        const targetParent = state.devices.find(d => d.id === Number(parentId) && d.id !== newDev.id) ||
+          state.devices.find(d => d.type === 'switch' || d.type === 'hub') ||
+          state.devices[0];
+        if (targetParent) {
+          state.links.push({ a: targetParent.id, b: newDev.id, cut: false, type: 'straight', waypoints: [] });
+        }
+      }
+    } else if (state.topology === 'Custom' && connectToParent && parentId !== undefined && parentId !== '') {
+      const targetParent = state.devices.find(d => d.id === Number(parentId) && d.id !== newDev.id);
       if (targetParent) {
-        state.links.push({ a: targetParent.id, b: newDev.id, cut: false });
+        NTL.ConnectionManager.createConnection(state, {
+          a: targetParent.id,
+          b: newDev.id,
+          type: 'auto'
+        });
       }
     }
 
     NTL.Topology.computePositions(state.topology, state.devices);
     NTL.Engine.computeDeviceStatuses(state.devices, state.links);
     state.selectedId = newDev.id;
+    state.selectedIds = new Set([newDev.id]);
+    state.selectedLinkIndex = null;
 
     return { ok: true, device: newDev, message: `${newDev.name} (${devType.toUpperCase()}) ditambahkan.` };
   }
 
   function removeDevice(state, deviceId) {
-    if (state.devices.length <= 1) {
-      return { ok: false, message: 'Minimal harus ada 1 perangkat dalam topologi.' };
+    if (state.topology !== 'Custom' && state.devices.length <= 1) {
+      return { ok: false, message: 'Minimal harus ada 1 perangkat dalam topologi preset.' };
     }
     const idx = state.devices.findIndex(d => d.id === deviceId);
     if (idx < 0) return { ok: false, message: 'Perangkat tidak ditemukan.' };
@@ -113,13 +130,26 @@ NTL.DeviceManager = (() => {
     state.devices.splice(idx, 1);
     state.links = state.links.filter(l => l.a !== deviceId && l.b !== deviceId);
 
+    if (state.selectedIds) state.selectedIds.delete(deviceId);
     if (state.selectedId === deviceId) {
-      state.selectedId = state.devices[0].id;
+      state.selectedId = state.devices[0]?.id ?? null;
+      if (state.selectedId !== null && state.selectedIds) {
+        state.selectedIds = new Set([state.selectedId]);
+      }
     }
+    state.selectedLinkIndex = null;
 
     NTL.Topology.computePositions(state.topology, state.devices);
     NTL.Engine.computeDeviceStatuses(state.devices, state.links);
-    return { ok: true, removed, message: `${removed.name} dihapus dari topologi.` };
+    return { ok: true, removed, message: `${removed.name} dan kabel terkait dihapus.` };
+  }
+
+  function resetPositions(state) {
+    if (state.topology === 'Custom') {
+      return { ok: false, message: 'Reset posisi otomatis hanya berlaku untuk topologi preset.' };
+    }
+    NTL.Topology.computePositions(state.topology, state.devices, true);
+    return { ok: true, message: 'Posisi perangkat dikembalikan ke tata letak awal.' };
   }
 
   function renameDevice(state, deviceId, newName) {
@@ -205,6 +235,7 @@ NTL.DeviceManager = (() => {
   return {
     addDevice,
     removeDevice,
+    resetPositions,
     renameDevice,
     updateMac,
     updateIpConfig,
